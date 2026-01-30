@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tip Calculator</title>
+  <style>
+    /* CSS variables for light/dark themes */
+    :root {
+      --bg-card: rgba(255,255,255,0.95);
+      --bg-overlay: rgba(255,255,255,0.15);
+      --text-primary: #1a202c;
+      --text-secondary: #4a5568;
+      --border-color: rgba(255,255,255,0.5);
+      --input-bg: #fff;
+      --input-border: #cbd5e0;
+      --results-border: #e2e8f0;
+      --shadow: 0 8px 32px rgba(0,0,0,0.12);
+    }
+    [data-theme="dark"] {
+      --bg-card: rgba(30,41,59,0.95);
+      --bg-overlay: rgba(0,0,0,0.3);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --border-color: rgba(255,255,255,0.1);
+      --input-bg: #1e293b;
+      --input-border: #475569;
+      --results-border: #334155;
+      --shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+    html[data-theme="dark"] body::after { background: rgba(0,0,0,0.4); }
+    /* Reset and base styles */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 1rem;
+      position: relative;
+      overflow-x: hidden;
+    }
+    /* Blurry calculator image + colorful overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: -20%;
+      background:
+        url('https://images.unsplash.com/photo-1587145820266-a5951ee6f620?w=1200') center/cover no-repeat;
+      filter: blur(25px) brightness(0.9) saturate(1.2);
+      opacity: 0.5;
+      z-index: -2;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 90%, rgba(255,107,107,0.4) 0%, transparent 50%),
+        radial-gradient(ellipse 60% 80% at 90% 10%, rgba(78,205,196,0.35) 0%, transparent 45%),
+        radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255,230,109,0.3) 0%, transparent 50%),
+        linear-gradient(160deg, rgba(102,126,234,0.25) 0%, rgba(118,75,162,0.3) 50%, rgba(240,147,251,0.2) 100%);
+      z-index: -1;
+      pointer-events: none;
+    }
+    /* Centered card */
+    .card {
+      background: var(--bg-card);
+      backdrop-filter: blur(10px);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 2rem;
+      width: 100%;
+      max-width: 380px;
+      border: 1px solid var(--border-color);
+      animation: cardFadeIn 0.4s ease-out;
+    }
+    @keyframes cardFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* 3D tilt panel (calculator only) */
+    .card-3d {
+      transform-style: preserve-3d;
+      perspective: 1000px;
+      will-change: transform;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 1.5rem; background: linear-gradient(135deg, #667eea, #764ba2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    /* Form layout */
+    label { display: block; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.25rem; font-size: 0.9rem; }
+    input { width: 100%; padding: 0.75rem; font-size: 1rem; border-radius: 8px; border: 1px solid var(--input-border); margin-bottom: 1rem; background: var(--input-bg); color: var(--text-primary); }
+    input:focus { outline: none; border-color: #a855f7; box-shadow: 0 0 0 3px rgba(168,85,247,0.2); transition: border-color 0.2s, box-shadow 0.2s; }
+    /* Tip slider row - shows value next to slider */
+    .tip-row { display: flex; gap: 1rem; align-items: center; margin-bottom: 0.75rem; }
+    .tip-row input[type="range"] { flex: 1; margin: 0; padding: 0; }
+    .tip-value { font-weight: 600; min-width: 3ch; color: #764ba2; }
+    input[type="range"] { accent-color: #764ba2; }
+    /* Tip preset buttons */
+    .tip-presets { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .tip-presets .preset-btn {
+      flex: 1; min-width: 70px; padding: 0.5rem 0.75rem; border-radius: 8px;
+      font-weight: 600; cursor: pointer; border: 2px solid #cbd5e0; background: var(--input-bg);
+      color: var(--text-primary); transition: all 0.2s ease;
+    }
+    .tip-presets .preset-btn:hover { border-color: #764ba2; transform: translateY(-1px); }
+    .tip-presets .preset-btn.active { background: linear-gradient(135deg, #667eea, #764ba2); color: white; border-color: transparent; }
+    /* Results section */
+    .results { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--results-border); }
+    .results p { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; font-size: 1.1rem; color: var(--text-primary); }
+    .result-num { display: inline-block; transition: transform 0.3s ease, opacity 0.3s ease; }
+    .result-num.pop { animation: numPop 0.4s ease; }
+    @keyframes numPop { 0% { transform: scale(1.1); } 50% { transform: scale(0.95); } 100% { transform: scale(1); } }
+    .results .total { font-size: 1.25rem; font-weight: 700; background: linear-gradient(135deg, #667eea, #764ba2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-top: 0.5rem; }
+    .tip-emoji { font-size: 0.95rem; margin-top: 0.75rem; opacity: 0.9; transition: opacity 0.3s; }
+    /* Login form */
+    .login-msg { color: #e53e3e; font-size: 0.9rem; margin-bottom: 0.5rem; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .card-header h1 { margin: 0; }
+    /* Button animations */
+    .btn {
+      padding: 0.5rem 1rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .btn:active { transform: translateY(0) scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      width: 100%;
+      padding: 0.75rem;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #5a67d8 0%, #6b46c1 100%); }
+    .btn-outline {
+      background: transparent;
+      color: #764ba2;
+      border: 2px solid #764ba2;
+    }
+    .btn-outline:hover { background: rgba(118,75,162,0.1); }
+    .eye-btn { transition: transform 0.2s ease, color 0.2s; }
+    .eye-btn:hover { transform: translateY(-50%) scale(1.15); color: #764ba2; }
+    .eye-btn:active { transform: translateY(-50%) scale(0.95); }
+    .hidden { display: none !important; }
+    /* Password input with eye icon */
+    .pw-wrap { position: relative; margin-bottom: 1rem; }
+    .pw-wrap input { margin-bottom: 0; padding-right: 2.75rem; }
+    .eye-btn { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0.25rem; color: #718096; }
+    .eye-btn:hover { color: #2d3748; }
+    .eye-btn svg { width: 1.25rem; height: 1.25rem; display: block; }
+    /* Auth links */
+    .auth-switch { text-align: center; margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary); }
+    .auth-switch a { color: #764ba2; cursor: pointer; text-decoration: none; font-weight: 600; transition: color 0.2s; }
+    .auth-switch a:hover { color: #667eea; text-decoration: underline; }
+    /* Emoji toast */
+    .emoji-toast {
+      position: fixed;
+      top: 1.5rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(-100px);
+      padding: 0.75rem 1.5rem;
+      border-radius: 50px;
+      font-size: 1rem;
+      font-weight: 600;
+      z-index: 1000;
+      animation: toastIn 0.5s ease forwards;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+      white-space: nowrap;
+    }
+    .emoji-toast.toast-out { animation: toastOut 0.4s ease forwards; }
+    .emoji-toast.welcome { background: linear-gradient(135deg, #4ade80, #22c55e); color: #14532d; }
+    .emoji-toast.goodbye { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #78350f; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(-50%) translateY(-100px); }
+      to { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+    @keyframes toastOut {
+      from { opacity: 1; transform: translateX(-50%) translateY(0); }
+      to { opacity: 0; transform: translateX(-50%) translateY(-80px); }
+    }
+    /* Dark mode toggle */
+    .theme-toggle {
+      position: fixed; top: 1rem; right: 1rem; z-index: 100;
+      width: 48px; height: 26px; border-radius: 13px; cursor: pointer;
+      background: linear-gradient(135deg, #667eea, #764ba2); border: none;
+      padding: 3px; transition: transform 0.2s;
+    }
+    .theme-toggle:hover { transform: scale(1.05); }
+    .theme-toggle::after {
+      content: ''; display: block; width: 20px; height: 20px;
+      background: white; border-radius: 50%; transition: transform 0.3s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    [data-theme="dark"] .theme-toggle::after { transform: translateX(22px); }
+    /* Profile icon + history dropdown */
+    .profile-area { position: fixed; top: 1rem; left: 1rem; z-index: 100; }
+    .profile-btn {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-size: 1.2rem; color: white; box-shadow: 0 4px 12px rgba(102,126,234,0.4);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .profile-btn:hover { transform: scale(1.08); box-shadow: 0 6px 20px rgba(102,126,234,0.5); }
+    .history-panel {
+      position: absolute; top: 52px; left: 0; min-width: 280px; max-height: 320px;
+      background: var(--bg-card); border-radius: 12px; box-shadow: var(--shadow);
+      border: 1px solid var(--border-color); padding: 0.75rem; overflow-y: auto;
+      animation: panelIn 0.2s ease;
+    }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    .history-panel h3 { font-size: 0.9rem; margin-bottom: 0.5rem; color: var(--text-primary); }
+    .history-item {
+      padding: 0.5rem 0.75rem; border-radius: 8px; margin-bottom: 0.25rem;
+      background: var(--input-bg); font-size: 0.85rem; color: var(--text-primary);
+      border: 1px solid var(--results-border);
+    }
+    .history-item:last-child { margin-bottom: 0; }
+    .history-empty { color: var(--text-secondary); font-size: 0.9rem; padding: 1rem; }
+    /* 3D animated auth tabs */
+    .auth-container { perspective: 1200px; width: 100%; max-width: 380px; }
+    .auth-tabs {
+      display: flex; background: var(--input-bg); border-radius: 12px; padding: 4px;
+      margin-bottom: 1.5rem; position: relative; overflow: hidden;
+      border: 1px solid var(--input-border);
+    }
+    .auth-tab {
+      flex: 1; padding: 0.75rem; text-align: center; font-weight: 600; cursor: pointer;
+      color: var(--text-secondary); transition: all 0.3s ease; position: relative; z-index: 1;
+    }
+    .auth-tab.active { color: white; }
+    .auth-tab-slider {
+      position: absolute; height: calc(100% - 8px); width: calc(50% - 4px);
+      background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 8px;
+      top: 4px; left: 4px; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 0; box-shadow: 0 2px 8px rgba(102,126,234,0.4);
+    }
+    .auth-tab-slider.signup { transform: translateX(100%); }
+    .auth-forms { position: relative; min-height: 320px; }
+    .auth-form-panel {
+      position: absolute; width: 100%; top: 0; left: 0;
+      transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .auth-form-panel.hidden { opacity: 0; pointer-events: none; transform: translateX(-20px) scale(0.98); }
+    .auth-form-panel.active { opacity: 1; transform: translateX(0) scale(1); }
+    .auth-form-panel.signup.hidden { transform: translateX(20px) scale(0.98); }
+    .auth-form-panel.signup.active { transform: translateX(0) scale(1); }
+  </style>
+</head>
+<body>
+  <!-- Dark mode toggle -->
+  <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" title="Toggle theme"></button>
+
+  <!-- Profile + history (shown when logged in) -->
+  <div id="profileArea" class="profile-area hidden">
+    <button type="button" class="profile-btn" id="profileBtn" aria-label="Profile & history">👤</button>
+    <div id="historyPanel" class="history-panel hidden">
+      <h3>📋 Tip History</h3>
+      <div id="historyList"></div>
+      <p id="historyEmpty" class="history-empty hidden">No calculations yet</p>
+    </div>
+  </div>
+
+  <!-- Emoji toast (login/logout feedback) -->
+  <div id="emojiToast" class="emoji-toast hidden"></div>
+
+  <!-- Auth container with 3D tabs -->
+  <div id="authContainer" class="auth-container">
+  <div id="signInView" class="card">
+    <h1>Tip Calculator</h1>
+    <div class="auth-tabs">
+      <div class="auth-tab-slider" id="authTabSlider"></div>
+      <div class="auth-tab active" id="tabSignIn">Sign In</div>
+      <div class="auth-tab" id="tabSignUp">Sign Up</div>
+    </div>
+    <div class="auth-forms">
+      <div id="signInForm" class="auth-form-panel active">
+        <p class="login-msg hidden" id="signInError"></p>
+        <label for="signInUsername">Username</label>
+        <input type="text" id="signInUsername" placeholder="Enter username" autocomplete="username">
+        <label for="signInPassword">Password</label>
+        <div class="pw-wrap">
+          <input type="password" id="signInPassword" placeholder="Enter password" autocomplete="current-password">
+          <button type="button" class="eye-btn" id="signInEye" aria-label="Show password" title="Show password">
+            <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <svg class="icon-hide hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+          </button>
+        </div>
+        <button type="button" class="btn btn-primary" id="signInBtn">Sign In</button>
+      </div>
+      <div id="signUpForm" class="auth-form-panel signup hidden">
+        <p class="login-msg hidden" id="signUpError"></p>
+    <label for="signUpUsername">Username</label>
+    <input type="text" id="signUpUsername" placeholder="Choose username" autocomplete="username">
+    <label for="signUpPassword">Password</label>
+    <div class="pw-wrap">
+      <input type="password" id="signUpPassword" placeholder="Choose password" autocomplete="new-password">
+      <button type="button" class="eye-btn" id="signUpEye" aria-label="Show password" title="Show password">
+        <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        <svg class="icon-hide hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+      </button>
+    </div>
+    <label for="signUpConfirm">Confirm Password</label>
+    <div class="pw-wrap">
+      <input type="password" id="signUpConfirm" placeholder="Confirm password" autocomplete="new-password">
+      <button type="button" class="eye-btn" id="signUpConfirmEye" aria-label="Show password" title="Show password">
+        <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        <svg class="icon-hide hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+      </button>
+    </div>
+        <button type="button" class="btn btn-primary" id="signUpBtn">Sign Up</button>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <!-- Calculator view (shown when logged in) - 3D tilt on cursor -->
+  <div id="calcView" class="card card-3d hidden">
+    <div class="card-header">
+      <h1>Tip Calculator</h1>
+      <button type="button" class="btn btn-outline" id="logoutBtn">Logout</button>
+    </div>
+    <!-- Bill amount input -->
+    <label for="bill">Bill Amount (₹)</label>
+    <input type="number" id="bill" placeholder="0.00" min="0" step="0.01">
+    <!-- Tip percentage: presets + slider -->
+    <label>Tip Percentage</label>
+    <div class="tip-presets">
+      <button type="button" class="preset-btn active" data-tip="10">10%</button>
+      <button type="button" class="preset-btn" data-tip="15">15%</button>
+      <button type="button" class="preset-btn" data-tip="20">20%</button>
+    </div>
+    <div class="tip-row">
+      <input type="range" id="tip" min="0" max="30" value="15" aria-label="Tip percentage">
+      <span class="tip-value" id="tipDisplay">15%</span>
+    </div>
+    <!-- Number of people to split the bill -->
+    <label for="people">Number of people</label>
+    <input type="number" id="people" min="1" value="1" step="1">
+    <!-- Results (auto-update) + emoji feedback -->
+    <div class="results">
+      <p>Tip amount: <span class="result-num" id="tipAmount">₹0.00</span></p>
+      <p class="total">Total: <span class="result-num" id="total">₹0.00</span></p>
+      <p>Per person: <span class="result-num" id="perPerson">₹0.00</span></p>
+      <p class="tip-emoji" id="tipEmoji">🙂 Normal tip</p>
+    </div>
+  </div>
+
+  <script>
+    // --- IndexedDB: store users (username, hashed password) ---
+    const DB_NAME = 'TipCalculatorDB';
+    const DB_VERSION = 2;
+    const STORE_NAME = 'users';
+    const HISTORY_STORE = 'history';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve(req.result);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'username' });
+          }
+          if (!db.objectStoreNames.contains(HISTORY_STORE)) {
+            const hs = db.createObjectStore(HISTORY_STORE, { keyPath: 'id', autoIncrement: true });
+            hs.createIndex('user', 'username', { unique: false });
+          }
+        };
+      });
+    }
+
+    async function addHistory(username, data) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(HISTORY_STORE, 'readwrite');
+        tx.objectStore(HISTORY_STORE).add({ username, ...data, createdAt: Date.now() });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getHistory(username) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(HISTORY_STORE, 'readonly');
+        const idx = tx.objectStore(HISTORY_STORE).index('user');
+        const req = idx.getAll(username);
+        req.onsuccess = () => resolve((req.result || []).sort((a,b) => b.createdAt - a.createdAt));
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // Hash password with Web Crypto API (SHA-256)
+    async function hashPassword(pwd) {
+      const enc = new TextEncoder();
+      const data = enc.encode(pwd);
+      const hash = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function addUser(username, passwordHash) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).add({ username, passwordHash });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getUser(username) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(username);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // --- Password visibility toggle (eye icon) ---
+    function setupEyeToggle(inputId, btnId) {
+      const input = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      const iconShow = btn.querySelector('.icon-show');
+      const iconHide = btn.querySelector('.icon-hide');
+      btn.addEventListener('click', () => {
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        iconShow.classList.toggle('hidden', isHidden);
+        iconHide.classList.toggle('hidden', !isHidden);
+        btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+      });
+    }
+    setupEyeToggle('signInPassword', 'signInEye');
+    setupEyeToggle('signUpPassword', 'signUpEye');
+    setupEyeToggle('signUpConfirm', 'signUpConfirmEye');
+
+    // --- Auth views + 3D tab switching ---
+    const authContainer = document.getElementById('authContainer');
+    const calcView = document.getElementById('calcView');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const profileArea = document.getElementById('profileArea');
+    const authTabSlider = document.getElementById('authTabSlider');
+    const tabSignIn = document.getElementById('tabSignIn');
+    const tabSignUp = document.getElementById('tabSignUp');
+    const signInForm = document.getElementById('signInForm');
+    const signUpForm = document.getElementById('signUpForm');
+
+    function showAuthView(view) {
+      authContainer.classList.toggle('hidden', view !== 'auth');
+      calcView.classList.toggle('hidden', view !== 'calc');
+      profileArea.classList.toggle('hidden', view !== 'calc');
+      document.getElementById('themeToggle').classList.toggle('hidden', view !== 'calc' && view !== 'auth');
+    }
+
+    function switchAuthTab(tab) {
+      const isSignUp = tab === 'signUp';
+      authTabSlider.classList.toggle('signup', isSignUp);
+      tabSignIn.classList.toggle('active', !isSignUp);
+      tabSignUp.classList.toggle('active', isSignUp);
+      signInForm.classList.toggle('active', !isSignUp);
+      signInForm.classList.toggle('hidden', isSignUp);
+      signUpForm.classList.toggle('active', isSignUp);
+      signUpForm.classList.toggle('hidden', !isSignUp);
+    }
+
+    tabSignIn.addEventListener('click', () => {
+      document.getElementById('signInError').classList.add('hidden');
+      switchAuthTab('signIn');
+    });
+    tabSignUp.addEventListener('click', () => {
+      document.getElementById('signUpError').classList.add('hidden');
+      switchAuthTab('signUp');
+    });
+
+    // Sign In
+    const signInUsername = document.getElementById('signInUsername');
+    const signInPassword = document.getElementById('signInPassword');
+    const signInError = document.getElementById('signInError');
+    document.getElementById('signInBtn').addEventListener('click', doSignIn);
+    signInPassword.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSignIn(); });
+
+    async function doSignIn() {
+      const user = signInUsername.value.trim();
+      const pass = signInPassword.value;
+      signInError.classList.add('hidden');
+      if (!user || !pass) {
+        signInError.textContent = 'Please enter both username and password.';
+        signInError.classList.remove('hidden');
+        return;
+      }
+      try {
+        const stored = await getUser(user);
+        if (!stored) {
+          signInError.textContent = 'User not found. Please sign up first.';
+          signInError.classList.remove('hidden');
+          return;
+        }
+        const hash = await hashPassword(pass);
+        if (hash !== stored.passwordHash) {
+          signInError.textContent = 'Incorrect password.';
+          signInError.classList.remove('hidden');
+          return;
+        }
+        localStorage.setItem('tipCalcUser', user);
+        showToast('Welcome back! 👋✨', 'welcome');
+        showAuthView('calc');
+        initProfileHistory();
+      } catch (err) {
+        signInError.textContent = 'An error occurred. Please try again.';
+        signInError.classList.remove('hidden');
+      }
+    }
+
+    // Sign Up
+    const signUpUsername = document.getElementById('signUpUsername');
+    const signUpPassword = document.getElementById('signUpPassword');
+    const signUpConfirm = document.getElementById('signUpConfirm');
+    const signUpError = document.getElementById('signUpError');
+    document.getElementById('signUpBtn').addEventListener('click', doSignUp);
+
+    async function doSignUp() {
+      const user = signUpUsername.value.trim();
+      const pass = signUpPassword.value;
+      const confirm = signUpConfirm.value;
+      signUpError.classList.add('hidden');
+      if (!user || !pass || !confirm) {
+        signUpError.textContent = 'Please fill all fields.';
+        signUpError.classList.remove('hidden');
+        return;
+      }
+      if (pass !== confirm) {
+        signUpError.textContent = 'Passwords do not match.';
+        signUpError.classList.remove('hidden');
+        return;
+      }
+      if (pass.length < 4) {
+        signUpError.textContent = 'Password must be at least 4 characters.';
+        signUpError.classList.remove('hidden');
+        return;
+      }
+      try {
+        const existing = await getUser(user);
+        if (existing) {
+          signUpError.textContent = 'Username already exists.';
+          signUpError.classList.remove('hidden');
+          return;
+        }
+        const hash = await hashPassword(pass);
+        await addUser(user, hash);
+        localStorage.setItem('tipCalcUser', user);
+        showToast('Account created! 🎉🚀', 'welcome');
+        showAuthView('calc');
+        initProfileHistory();
+      } catch (err) {
+        signUpError.textContent = 'Sign up failed. Please try again.';
+        signUpError.classList.remove('hidden');
+      }
+    }
+
+    logoutBtn.addEventListener('click', () => {
+      showToast('See you soon! 👋💫', 'goodbye');
+      localStorage.removeItem('tipCalcUser');
+      signInUsername.value = '';
+      signInPassword.value = '';
+      signUpUsername.value = '';
+      signUpPassword.value = '';
+      signUpConfirm.value = '';
+      setTimeout(() => showAuthView('auth'), 400);
+    });
+
+    function showToast(msg, type) {
+      const toast = document.getElementById('emojiToast');
+      toast.textContent = msg;
+      toast.className = 'emoji-toast ' + type;
+      toast.classList.remove('hidden');
+      clearTimeout(toast._tid);
+      toast._tid = setTimeout(() => {
+        toast.classList.add('toast-out');
+        setTimeout(() => {
+          toast.classList.add('hidden');
+          toast.classList.remove('toast-out');
+        }, 400);
+      }, 2200);
+    }
+
+    if (localStorage.getItem('tipCalcUser')) {
+      showAuthView('calc');
+      initProfileHistory();
+    } else {
+      showAuthView('auth');
+    }
+
+    // --- Dark mode toggle ---
+    const themeToggle = document.getElementById('themeToggle');
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    themeToggle.addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? '' : 'dark');
+      localStorage.setItem('theme', isDark ? '' : 'dark');
+    });
+
+    // --- Profile & history ---
+    const profileBtn = document.getElementById('profileBtn');
+    const historyPanel = document.getElementById('historyPanel');
+    const historyList = document.getElementById('historyList');
+    const historyEmpty = document.getElementById('historyEmpty');
+
+    profileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      historyPanel.classList.toggle('hidden');
+      if (!historyPanel.classList.contains('hidden')) loadHistory();
+    });
+    historyPanel.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => historyPanel.classList.add('hidden'));
+
+    async function loadHistory() {
+      const user = localStorage.getItem('tipCalcUser');
+      if (!user) return;
+      const items = await getHistory(user);
+      historyList.innerHTML = '';
+      historyEmpty.classList.toggle('hidden', items.length > 0);
+      items.slice(0, 20).forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'history-item';
+        div.textContent = `₹${item.bill} + ${item.tipPct}% → ₹${item.total} (${item.people} person${item.people > 1 ? 's' : ''})`;
+        historyList.appendChild(div);
+      });
+    }
+
+    function initProfileHistory() {
+      historyPanel.classList.add('hidden');
+    }
+
+    // --- 3D tilt effect on calculator panel (cursor-following) ---
+    const TILT_MAX = 12;
+    const TILT_SMOOTH = 0.15;
+    let tiltX = 0, tiltY = 0, targetX = 0, targetY = 0;
+    let tiltRaf = null;
+
+    function updateTilt() {
+      tiltX += (targetX - tiltX) * TILT_SMOOTH;
+      tiltY += (targetY - tiltY) * TILT_SMOOTH;
+      calcView.style.transform = `perspective(1000px) rotateX(${-tiltY}deg) rotateY(${tiltX}deg)`;
+      if (Math.abs(tiltX) > 0.1 || Math.abs(tiltY) > 0.1 || Math.abs(targetX) > 0.1 || Math.abs(targetY) > 0.1) {
+        tiltRaf = requestAnimationFrame(updateTilt);
+      } else {
+        tiltRaf = null;
+      }
+    }
+
+    document.addEventListener('mousemove', (e) => {
+      if (calcView.classList.contains('hidden')) return;
+      const rect = calcView.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const x = (e.clientX - cx) / (rect.width / 2);
+      const y = (e.clientY - cy) / (rect.height / 2);
+      targetX = Math.max(-1, Math.min(1, x)) * TILT_MAX;
+      targetY = Math.max(-1, Math.min(1, y)) * TILT_MAX;
+      if (!tiltRaf) tiltRaf = requestAnimationFrame(updateTilt);
+    });
+
+    document.addEventListener('mouseleave', () => {
+      targetX = targetY = 0;
+    });
+    calcView.addEventListener('mouseleave', () => {
+      targetX = targetY = 0;
+    });
+
+    // --- Tip calculator ---
+    const billInput = document.getElementById('bill');
+    const tipSlider = document.getElementById('tip');
+    const tipDisplay = document.getElementById('tipDisplay');
+    const peopleInput = document.getElementById('people');
+    const tipAmountEl = document.getElementById('tipAmount');
+    const totalEl = document.getElementById('total');
+    const perPersonEl = document.getElementById('perPerson');
+
+    billInput.addEventListener('input', calculate);
+    peopleInput.addEventListener('input', calculate);
+
+    // --- Tip presets (10%, 15%, 20%) + slider sync ---
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = parseInt(btn.dataset.tip, 10);
+        tipSlider.value = val;
+        tipDisplay.textContent = val + '%';
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        calculate();
+      });
+    });
+    tipSlider.addEventListener('input', () => {
+      tipDisplay.textContent = tipSlider.value + '%';
+      const val = parseInt(tipSlider.value, 10);
+      document.querySelectorAll('.preset-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.tip, 10) === val);
+      });
+      calculate();
+    });
+
+    // --- Emoji feedback (😐 low / 🙂 normal / 😄 generous) ---
+    function getTipEmoji(pct) {
+      if (pct < 12) return '😐 Low tip';
+      if (pct <= 20) return '🙂 Normal tip';
+      return '😄 Generous tip';
+    }
+
+    // --- Animated number update + save to history ---
+    let saveHistoryTimeout = null;
+    function calculate() {
+      const bill = parseFloat(billInput.value) || 0;
+      const tipPct = parseFloat(tipSlider.value) || 0;
+      const people = Math.max(1, parseInt(peopleInput.value, 10) || 1);
+      const tipAmt = bill * (tipPct / 100);
+      const total = bill + tipAmt;
+      const perPerson = total / people;
+
+      [tipAmountEl, totalEl, perPersonEl].forEach(el => el.classList.add('pop'));
+      setTimeout(() => [tipAmountEl, totalEl, perPersonEl].forEach(el => el.classList.remove('pop')), 400);
+
+      tipAmountEl.textContent = '₹' + tipAmt.toFixed(2);
+      totalEl.textContent = '₹' + total.toFixed(2);
+      perPersonEl.textContent = '₹' + perPerson.toFixed(2);
+
+      const emojiEl = document.getElementById('tipEmoji');
+      if (emojiEl) emojiEl.textContent = getTipEmoji(tipPct);
+
+      if (bill > 0) {
+        clearTimeout(saveHistoryTimeout);
+        saveHistoryTimeout = setTimeout(() => {
+          const user = localStorage.getItem('tipCalcUser');
+          if (user) addHistory(user, { bill, tipPct, tipAmt, total, perPerson, people });
+        }, 1500);
+      }
+    }
+    calculate();
+  </script>
+</body>
+</html>
